@@ -1,0 +1,45 @@
+name: fragment-probe
+on:
+  workflow_dispatch:
+    inputs:
+      target_ip:
+        description: 'receiver campus IP'
+        required: true
+        default: '101.6.156.170'
+      target_port:
+        description: 'UDP port'
+        required: false
+        default: '53535'
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq >/dev/null 2>&1
+          sudo apt-get install -y -qq tcpdump >/dev/null 2>&1 || true
+          (sudo -H pip3 install -q scapy >/dev/null 2>&1) || (pip3 install -q scapy >/dev/null 2>&1) || true
+          python3 -c 'import scapy; print("scapy ready", scapy.__version__)'
+          tcpdump --version 2>&1 | head -1 || echo "no tcpdump (fallback: script log only)"
+      - name: send probes (tcpdump dual-capture if available)
+        run: |
+          TGT="${{ github.event.inputs.target_ip }}"
+          PORT="${{ github.event.inputs.target_port }}"
+          if command -v tcpdump >/dev/null; then
+            sudo timeout 150 tcpdump -i eth0 -U -w sent.pcap "udp and host $TGT" >/dev/null 2>&1 &
+            TDPPID=$!
+            sleep 1
+          fi
+          sudo python3 probe_sender.py "$TGT" "$PORT" 2>&1 | tee sender_log.txt
+          sleep 3
+          if command -v tcpdump >/dev/null; then sudo pkill -f 'tcpdump -i eth0' || true; sleep 2; ls -la sent.pcap 2>/dev/null; fi
+          echo "egress-interfaces:"; ip route get "$TGT" | head -1; curl -s https://api.ipify.org || true; echo
+      - name: upload evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: sender-evidence
+          path: |
+            sender_log.txt
+            sent.pcap
+          if-no-files-found: warn

@@ -27,12 +27,13 @@ jobs:
           TGT="${{ github.event.inputs.target_ip }}"
           PORT="${{ github.event.inputs.target_port }}"
           if command -v tcpdump >/dev/null; then
-            sudo timeout 150 tcpdump -i eth0 -U -w sent.pcap "udp and host $TGT" >/dev/null 2>&1 &
+            sudo timeout 180 tcpdump -i eth0 -U -w sent.pcap "(udp or icmp) and host $TGT" >/dev/null 2>&1 &
             TDPPID=$!
             sleep 1
           fi
           sudo python3 probe_sender.py "$TGT" "$PORT" 2>&1 | tee sender_log.txt
-          sleep 3
+          echo "sender done, waiting 80s for receiver ICMP (11/1 timeouts / port-unreachable)..."
+          sleep 80
           if command -v tcpdump >/dev/null; then sudo pkill -f 'tcpdump -i eth0' || true; sleep 2; ls -la sent.pcap 2>/dev/null; fi
           echo "egress-interfaces:"; ip route get "$TGT" | head -1; curl -s https://api.ipify.org || true; echo
       - name: upload evidence

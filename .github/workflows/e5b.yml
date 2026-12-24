@@ -1,0 +1,29 @@
+name: e5b
+on:
+  workflow_dispatch:
+
+jobs:
+  send:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: install iperf3
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq iperf3
+          iperf3 --version
+      - name: env
+        run: |
+          echo "egress ip: $(curl -s --max-time 10 https://api.ipify.org || echo unknown)"
+          ip route get 101.6.156.170 || true
+      - name: control 100B
+        run: iperf3 -c 101.6.156.170 -p 5201 -u -b 1M -l 100 -t 8 --connect-timeout 8000 > e5b_l100.txt 2>&1 || true
+      - name: control 1200B
+        run: sleep 3 && iperf3 -c 101.6.156.170 -p 5201 -u -b 1M -l 1200 -t 8 --connect-timeout 8000 > e5b_l1200.txt 2>&1 || true
+      - name: treatment 3000B
+        run: sleep 3 && iperf3 -c 101.6.156.170 -p 5201 -u -b 1M -l 3000 -t 8 --connect-timeout 8000 > e5b_l3000.txt 2>&1 || true
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: sender-e5b
+          path: e5b_l*.txt

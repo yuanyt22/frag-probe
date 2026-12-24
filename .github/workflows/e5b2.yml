@@ -37,3 +37,4 @@ jobs:
         with:
           name: scan-e5b2
           path: scan_e5b2.csv
+# nudge reindex 12-24

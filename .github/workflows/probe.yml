@@ -2,6 +2,10 @@ name: fragment-probe
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'frag3 | ttl'
+        required: false
+        default: 'frag3'
       target_ip:
         description: 'receiver campus IP'
         required: true
@@ -18,7 +22,7 @@ jobs:
       - name: deps
         run: |
           sudo apt-get update -qq >/dev/null 2>&1
-          sudo apt-get install -y -qq tcpdump >/dev/null 2>&1 || true
+          sudo apt-get install -y -qq tcpdump traceroute >/dev/null 2>&1 || true
           (sudo -H pip3 install -q scapy >/dev/null 2>&1) || (pip3 install -q scapy >/dev/null 2>&1) || true
           python3 -c 'import scapy; print("scapy ready", scapy.__version__)'
           tcpdump --version 2>&1 | head -1 || echo "no tcpdump (fallback: script log only)"
@@ -26,6 +30,22 @@ jobs:
         run: |
           TGT="${{ github.event.inputs.target_ip }}"
           PORT="${{ github.event.inputs.target_port }}"
+          MODE="${{ github.event.inputs.mode }}"
+          echo "egress-interfaces:"; ip route get "$TGT" | head -1; curl -s https://api.ipify.org || true; echo
+          if [ "$MODE" = "ttl" ]; then
+            if command -v tcpdump >/dev/null; then
+              sudo timeout 480 tcpdump -i eth0 -U -w sent.pcap "(udp or icmp) and host $TGT" >/dev/null 2>&1 &
+              sleep 1
+            fi
+            sudo python3 ttl_sender.py "$TGT" "$PORT" 30 2 2>&1 | tee sender_log.txt
+            if command -v traceroute >/dev/null; then
+              echo "=== independent traceroute (cross-check of path map) ==="
+              traceroute -n -w 1 -q 1 -m 30 "$TGT" 2>&1 | tee traceroute.txt || true
+            fi
+            sleep 3
+            if command -v tcpdump >/dev/null; then sudo pkill -f 'tcpdump -i eth0' || true; sleep 2; ls -la sent.pcap 2>/dev/null; fi
+            exit 0
+          fi
           if command -v tcpdump >/dev/null; then
             sudo timeout 180 tcpdump -i eth0 -U -w sent.pcap "(udp or icmp) and host $TGT" >/dev/null 2>&1 &
             TDPPID=$!
@@ -43,4 +63,5 @@ jobs:
           path: |
             sender_log.txt
             sent.pcap
+            traceroute.txt
           if-no-files-found: warn

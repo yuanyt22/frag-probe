@@ -1,0 +1,16 @@
+name: e5b2scan
+on: [workflow_dispatch]
+jobs:
+  scan:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: run scan
+        run: bash scan_e5b2.sh
+      - name: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: scan-e5b2
+          path: scan_e5b2.csv
+          if-no-files-found: warn
